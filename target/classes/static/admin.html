@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GuessWord - Admin Panel</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="admin-page">
+<header class="admin-navbar">
+  <div class="admin-brand">
+    <div class="brand-icon">G</div>
+    <div>
+      <div class="brand-name">GUESS<span>WORD</span></div>
+      <div class="brand-subtitle">ADMIN PANEL</div>
+    </div>
+  </div>
+
+  <div class="admin-user">
+    <div class="admin-avatar">A</div>
+    <span class="admin-username">admin</span>
+    <span class="admin-role">ADMIN</span>
+    <div class="navbar-divider"></div>
+    <button class="admin-logout" id="logout">
+      <span class="logout-icon">⇥</span><span>Logout</span>
+    </button>
+  </div>
+</header>
+
+<main class="admin-content">
+  <div class="notice error" id="error" style="display:none"></div>
+
+  <section class="report-card">
+    <div class="section-heading">
+      <div>
+        <h2>Daily Report</h2>
+        <p class="muted">Users and successful guesses for a date.</p>
+      </div>
+      <div class="inline-form">
+        <input type="date" id="date">
+        <button class="primary-button" id="viewReport">View Report</button>
+      </div>
+    </div>
+
+    <div class="stats" id="dailyStats" style="display:none">
+      <div class="stat">
+        <span id="dailyDate1"></span>
+        <strong id="usersCount">0</strong>
+        <small>Users Played</small>
+      </div>
+      <div class="stat">
+        <span id="dailyDate2"></span>
+        <strong id="correctGuesses">0</strong>
+        <small>Correct Guesses</small>
+      </div>
+    </div>
+  </section>
+
+  <section class="report-card">
+    <div class="section-heading">
+      <div>
+        <h2>User Report</h2>
+        <p class="muted">View a player's daily game history.</p>
+      </div>
+      <div class="inline-form">
+        <select id="userId">
+          <option value="">Select player</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="userReport" style="display:none">
+      <h3 id="reportUsername"></h3>
+      <div id="reportTable"></div>
+    </div>
+  </section>
+</main>
+</div>
+
+<script>
+async function api(url, options = {}) {
+  const response = await fetch(url, {
+    credentials:"same-origin",
+    headers:{"Content-Type":"application/json"},
+    ...options
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || "Request failed.");
+  return data;
+}
+
+function showError(text) {
+  const e = document.getElementById("error");
+  e.textContent = text || "";
+  e.style.display = text ? "block" : "none";
+}
+
+async function loadDaily() {
+  try {
+    const date = document.getElementById("date").value;
+    const report = await api("/api/admin/report/daily?date=" + encodeURIComponent(date));
+
+    document.getElementById("dailyStats").style.display = "grid";
+    document.getElementById("dailyDate1").textContent = report.date;
+    document.getElementById("dailyDate2").textContent = report.date;
+    document.getElementById("usersCount").textContent = report.usersCount;
+    document.getElementById("correctGuesses").textContent = report.correctGuesses;
+  } catch (e) {
+    showError(e.message);
+  }
+}
+
+async function loadUsers() {
+  try {
+    const users = await api("/api/admin/users");
+    const select = document.getElementById("userId");
+
+    users.forEach(user => {
+      const option = document.createElement("option");
+      option.value = user.id;
+      option.textContent = user.username;
+      select.appendChild(option);
+    });
+  } catch (e) {
+    showError(e.message);
+  }
+}
+
+async function loadUser() {
+  const id = document.getElementById("userId").value;
+  if (!id) {
+    document.getElementById("userReport").style.display = "none";
+    return;
+  }
+
+  try {
+    const report = await api("/api/admin/report/user/" + id);
+
+    document.getElementById("userReport").style.display = "block";
+    document.getElementById("reportUsername").textContent = report.username;
+
+    const wrapper = document.getElementById("reportTable");
+
+    if (!report.rows.length) {
+      wrapper.innerHTML = '<p class="muted">No games recorded.</p>';
+      return;
+    }
+
+    let html = "<table><thead><tr>" +
+      "<th>Date</th><th>Words Tried</th><th>Correct Guesses</th>" +
+      "</tr></thead><tbody>";
+
+    report.rows.forEach(row => {
+      html += "<tr>" +
+        "<td>" + row.date + "</td>" +
+        "<td>" + row.wordsTried + "</td>" +
+        "<td>" + row.correctGuesses + "</td>" +
+        "</tr>";
+    });
+
+    html += "</tbody></table>";
+    wrapper.innerHTML = html;
+  } catch (e) {
+    showError(e.message);
+  }
+}
+
+document.getElementById("viewReport").addEventListener("click", loadDaily);
+document.getElementById("userId").addEventListener("change", loadUser);
+
+document.getElementById("logout").addEventListener("click", async () => {
+  try { await api("/api/auth/logout", {method:"POST", body:"{}"}); }
+  finally { location.href = "/login.html"; }
+});
+
+(async function init() {
+  try {
+    const me = await api("/api/auth/me");
+    if (!me.authenticated || me.role !== "ADMIN") {
+      location.href = "/login.html";
+      return;
+    }
+
+    document.getElementById("date").value =
+      new Date().toISOString().slice(0,10);
+
+    await loadUsers();
+    await loadDaily();
+  } catch (e) {
+    location.href = "/login.html";
+  }
+})();
+</script>
+</body>
+</html>

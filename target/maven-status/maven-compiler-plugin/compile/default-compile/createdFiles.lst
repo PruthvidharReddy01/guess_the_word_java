@@ -1,0 +1,9 @@
+com\guessword\GuessTheWordApplication.class
+com\guessword\config\DatabaseSeeder.class
+com\guessword\controller\AuthController.class
+com\guessword\service\AdminService.class
+com\guessword\controller\AdminController.class
+com\guessword\service\AuthService.class
+com\guessword\service\GameService.class
+com\guessword\controller\GameController.class
+com\guessword\service\PasswordService.class

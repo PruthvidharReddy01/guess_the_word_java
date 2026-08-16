@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GuessWord - Daily Challenge</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="game-shell">
+<header class="game-nav">
+  <div class="game-logo">
+    <div class="logo-mark">G</div>
+    <div>
+      <div class="logo-title">GUESS<span>WORD</span></div>
+      <div class="logo-subtitle">DAILY CHALLENGE</div>
+    </div>
+  </div>
+  <div class="nav-right">
+    <div class="daily-counter">
+      <div class="counter-number" id="gamesRemaining">0</div>
+      <div class="counter-text"><span>WORDS</span><span>REMAINING</span></div>
+    </div>
+    <div class="user-area">
+      <div class="avatar" id="avatar">P</div>
+      <div class="user-info">
+        <strong id="username">PLAYER</strong>
+        <span>PLAYER</span>
+      </div>
+      <button class="logout-btn" id="logout">Logout</button>
+    </div>
+  </div>
+</header>
+
+<main class="game-main">
+  <div class="game-intro">
+    <div>
+      <div class="eyebrow"><span class="eyebrow-line"></span>WORD PUZZLE</div>
+      <h1>Guess the <span>Word.</span></h1>
+      <p>Find the hidden five-letter word. You have five attempts to crack it.</p>
+    </div>
+    <div class="attempt-counter">
+      <div class="attempt-label">ATTEMPTS</div>
+      <div class="attempt-value"><span id="attempts">0</span> <span>/ 5</span></div>
+    </div>
+  </div>
+
+  <div class="game-error" id="error" style="display:none">
+    <span class="error-icon">!</span><span id="errorText"></span>
+  </div>
+
+  <section class="game-card">
+    <div class="game-board" id="board"></div>
+
+    <div class="game-legend">
+      <div class="legend-item"><span class="legend-box correct"></span><span>Correct position</span></div>
+      <div class="legend-item"><span class="legend-box present"></span><span>Wrong position</span></div>
+      <div class="legend-item"><span class="legend-box absent"></span><span>Not in word</span></div>
+    </div>
+
+    <div class="guess-section" id="guessSection">
+      <div class="input-wrapper">
+        <input id="guessInput" maxlength="5" placeholder="TYPE YOUR GUESS"
+               autocomplete="off" spellcheck="false">
+        <div class="input-counter"><span id="guessLength">0</span>/5</div>
+      </div>
+      <button class="guess-button" id="submitGuess">
+        <span id="submitText">SUBMIT GUESS</span><span class="button-arrow">→</span>
+      </button>
+    </div>
+
+    <div class="result-overlay" id="result" style="display:none">
+      <div class="result-icon" id="resultIcon">✓</div>
+      <div class="result-content">
+        <div class="result-label" id="resultLabel">YOU GOT IT</div>
+        <h2 id="resultTitle">Excellent Guess!</h2>
+        <p id="resultMessage"></p>
+      </div>
+      <button class="result-ok" id="resultOk">OK</button>
+    </div>
+
+    <div class="next-game" id="nextGame" style="display:none">
+      <button class="next-game-button" id="nextGameButton">
+        <span id="nextGameText">PLAY NEXT WORD</span><span>→</span>
+      </button>
+    </div>
+  </section>
+
+  <div class="game-footer">
+    <div class="footer-tip"><span class="tip-icon">?</span>
+      <span>Green means the letter is in the correct position.</span>
+    </div>
+    <div class="game-number" id="gameNumber">GAME 1 / 3</div>
+  </div>
+</main>
+</div>
+
+<script>
+let game = null;
+let username = "";
+let gamesPlayed = 0;
+let gamesRemaining = 3;
+let loading = false;
+let message = "";
+
+const $ = id => document.getElementById(id);
+
+function showError(text) {
+  $("errorText").textContent = text || "";
+  $("error").style.display = text ? "flex" : "none";
+}
+
+function setLoading(value) {
+  loading = value;
+  $("guessInput").disabled = value;
+  $("submitGuess").disabled = value;
+  $("submitText").textContent = value ? "CHECKING..." : "SUBMIT GUESS";
+}
+
+async function api(url, options = {}) {
+  const response = await fetch(url, {
+    credentials: "same-origin",
+    headers: {"Content-Type": "application/json", ...(options.headers || {})},
+    ...options
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.message || "Request failed.");
+  }
+  return data;
+}
+
+function renderBoard() {
+  const board = $("board");
+  board.innerHTML = "";
+
+  const guesses = game ? game.guesses : [];
+
+  guesses.forEach(row => {
+    const rowEl = document.createElement("div");
+    rowEl.className = "guess-row";
+
+    row.guess.split("").forEach((letter, i) => {
+      const tile = document.createElement("div");
+      tile.className = "letter-tile";
+      const status = row.statuses[i];
+
+      if (status === "green") tile.classList.add("correct");
+      if (status === "orange") tile.classList.add("present");
+      if (status === "grey") tile.classList.add("absent");
+
+      tile.textContent = letter;
+      rowEl.appendChild(tile);
+    });
+
+    board.appendChild(rowEl);
+  });
+
+  const emptyRows = 5 - guesses.length;
+  for (let r = 0; r < emptyRows; r++) {
+    const rowEl = document.createElement("div");
+    rowEl.className = "guess-row";
+
+    for (let i = 0; i < 5; i++) {
+      const tile = document.createElement("div");
+      tile.className = "letter-tile empty";
+      rowEl.appendChild(tile);
+    }
+
+    board.appendChild(rowEl);
+  }
+}
+
+function render() {
+  $("username").textContent = username;
+  $("avatar").textContent = username.charAt(0).toUpperCase();
+  $("gamesRemaining").textContent = gamesRemaining;
+  $("attempts").textContent = game ? game.guessesCount : 0;
+  $("gameNumber").textContent = "GAME " + (gamesPlayed + (game ? 0 : 1)) + " / 3";
+
+  renderBoard();
+
+  $("guessSection").style.display =
+    game && !game.completed ? "flex" : "none";
+
+  if (game && game.completed && !message) {
+    $("nextGame").style.display = "block";
+    $("nextGameButton").disabled = gamesRemaining <= 0;
+    $("nextGameText").textContent =
+      gamesRemaining > 0 ? "PLAY NEXT WORD" : "NO WORDS LEFT TODAY";
+  } else {
+    $("nextGame").style.display = "none";
+  }
+
+  $("guessLength").textContent = $("guessInput").value.length;
+}
+
+async function loadToday() {
+  try {
+    const state = await api("/api/game/today");
+    gamesPlayed = state.gamesPlayed;
+    gamesRemaining = state.gamesRemaining;
+    game = state.activeGame;
+
+    if (!game && gamesRemaining > 0) {
+      await startGame();
+    }
+
+    render();
+  } catch (e) {
+    showError(e.message);
+  }
+}
+
+async function startGame() {
+  try {
+    showError("");
+    message = "";
+    game = await api("/api/game/start", {method:"POST", body:"{}"});
+    render();
+  } catch (e) {
+    showError(e.message);
+  }
+}
+
+async function submitGuess() {
+  showError("");
+  message = "";
+
+  if (!game) {
+    showError("No active game.");
+    return;
+  }
+
+  if (game.completed) {
+    showError("The game has ended.");
+    return;
+  }
+
+  const value = $("guessInput").value.toUpperCase();
+
+  if (!/^[A-Z]{5}$/.test(value)) {
+    showError("Enter exactly 5 letters.");
+    return;
+  }
+
+  setLoading(true);
+
+  try {
+    const result = await api("/api/game/" + game.id + "/guess", {
+      method:"POST",
+      body: JSON.stringify({guess:value})
+    });
+
+    game.guesses.push({
+      guess: result.guess,
+      guessNumber: result.guessNumber,
+      statuses: result.statuses
+    });
+
+    game.guessesCount = result.guessesCount;
+    game.won = result.won;
+    game.completed = result.completed;
+    $("guessInput").value = "";
+
+    if (result.completed) {
+      message = result.message;
+      gamesPlayed++;
+      gamesRemaining = Math.max(0, 3 - gamesPlayed);
+      showResult();
+    }
+
+    render();
+  } catch (e) {
+    showError(e.message);
+  } finally {
+    setLoading(false);
+  }
+}
+
+function showResult() {
+  $("result").style.display = "flex";
+  $("resultIcon").textContent = game.won ? "✓" : "×";
+  $("resultLabel").textContent = game.won ? "YOU GOT IT" : "GAME OVER";
+  $("resultTitle").textContent =
+    game.won ? "Excellent Guess!" : "Better Luck Next Time!";
+  $("resultMessage").textContent = message;
+}
+
+function hideResult() {
+  message = "";
+  $("result").style.display = "none";
+  render();
+}
+
+async function newGame() {
+  if (gamesRemaining <= 0) {
+    showError("You have reached the maximum of 3 words for today.");
+    return;
+  }
+  await startGame();
+}
+
+$("guessInput").addEventListener("input", () => {
+  $("guessLength").textContent = $("guessInput").value.length;
+});
+
+$("guessInput").addEventListener("keydown", e => {
+  if (e.key === "Enter") submitGuess();
+});
+
+$("submitGuess").addEventListener("click", submitGuess);
+$("resultOk").addEventListener("click", hideResult);
+$("nextGameButton").addEventListener("click", newGame);
+
+$("logout").addEventListener("click", async () => {
+  try { await api("/api/auth/logout", {method:"POST", body:"{}"}); }
+  finally { location.href = "/login.html"; }
+});
+
+(async function init() {
+  try {
+    const me = await api("/api/auth/me");
+    if (!me.authenticated || me.role !== "PLAYER") {
+      location.href = "/login.html";
+      return;
+    }
+
+    username = me.username;
+    await loadToday();
+  } catch (e) {
+    location.href = "/login.html";
+  }
+})();
+</script>
+</body>
+</html>
