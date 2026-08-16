@@ -2,22 +2,21 @@
 
 This is the Java version of the existing Guess_The_Word project.
 
-## What is preserved
 
-- Same GuessWord visual design
-- Same dark/orange color palette
-- Same login and registration flow
-- Same player/admin roles
-- Same 20 five-letter words
-- Same random server-side word selection
-- Same maximum 3 games per player per day
-- Same maximum 5 guesses per game
-- Same green/orange/grey Wordle evaluation
-- Same repeated-letter handling
-- Same previous-guess board
-- Same win/loss messages
-- Same admin daily report
-- Same admin per-user report
+- GuessWord visual design
+- dark/orange color palette
+- login and registration flow
+- player/admin roles
+- 20 five-letter words
+- random server-side word selection
+- maximum 3 games per player per day
+- maximum 5 guesses per game
+- green/orange/grey Wordle evaluation
+- repeated-letter handling
+- previous-guess board
+- win/loss messages
+- admin daily report
+- admin per-user report
 - Target word is never sent to the browser
 
 ## Technology
